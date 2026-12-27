@@ -25,6 +25,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class BotManager {
     public enum Difficulty {
@@ -62,7 +63,7 @@ public final class BotManager {
     private static final List<String> NAMES = List.of(
             "Ghost", "Price", "Soap", "Gaz", "Roach", "Mason", "Woods", "Hudson", "Makarov", "Reznov", "Kamarov", "Nikolai"
     );
-    private static final Map<UUID, BotData> BOTS = new LinkedHashMap<>();
+    private static final Map<UUID, BotData> BOTS = new ConcurrentHashMap<>();
     private static final Random RNG = new Random();
 
     public static Collection<BotData> all() {
@@ -137,13 +138,10 @@ public final class BotManager {
         GameMode mode = mm.currentMode();
         ServerLevel lvl = map.level(server);
 
-        Iterator<Map.Entry<UUID, BotData>> it = BOTS.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<UUID, BotData> entry = it.next();
-            BotData data = entry.getValue();
+        for (BotData data : List.copyOf(BOTS.values())) {
             var raw = lvl.getEntity(data.entityId);
             if (!(raw instanceof Mob bot) || !bot.isAlive()) {
-                it.remove();
+                BOTS.remove(data.entityId);
                 continue;
             }
             // Void respawn
