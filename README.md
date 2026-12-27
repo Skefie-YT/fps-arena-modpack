@@ -19,4 +19,4 @@ A pure-English **Minecraft 1.21.1 NeoForge** FPS PvP modpack powered by **Timele
 ## Quick Install (Prism Launcher / Modrinth App)
 1. Download **`FPS-Arena-1.21.1-1.0.0.mrpack`** from [Releases](https://github.com/Skefie-YT/fps-arena-modpack/releases/latest).
 2. Drag and drop the `.mrpack` into **Prism Launcher** (or **Add Instance → Import**).
-3. Launch and join the server (`192.168.7.192:25566`).
+3. Launch and join the server (`fps.skefie.com`).
