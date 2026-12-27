@@ -463,6 +463,7 @@ public final class MatchManager {
             int tier = gunGameTier.getOrDefault(p.getUUID(), 0);
             p.getInventory().clearContent();
             p.getInventory().setItem(0, TaczHelper.createGun(TaczHelper.GUN_GAME_LADDER.get(Math.min(tier, 19)), 30));
+            p.getInventory().setItem(3, new ItemStack(net.minecraft.world.item.Items.ENDER_PEARL, 8));
             p.getInventory().setItem(7, TaczHelper.createAllTypeCreativeAmmoBox());
         } else {
             ProfileManager.LoadoutSlot slot = prof.loadouts.get(Math.min(prof.activeSlot, prof.loadouts.size() - 1));
