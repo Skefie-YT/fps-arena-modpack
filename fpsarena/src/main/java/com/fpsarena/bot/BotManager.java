@@ -29,9 +29,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class BotManager {
     public enum Difficulty {
-        EASY(0.55f, 4.0f, 12),
-        NORMAL(0.78f, 5.5f, 6),
-        HARD(0.92f, 7.0f, 4);
+        EASY(0.45f, 2.0f, 16),
+        NORMAL(0.62f, 3.0f, 12),
+        HARD(0.82f, 4.5f, 8);
 
         public final float accuracy;
         public final float damage;
@@ -98,7 +98,7 @@ public final class BotManager {
         ServerLevel lvl = map.level(server);
         ArenaMap.SpawnPoint sp = mode.teamBased
                 ? (red ? map.redSpawn : map.blueSpawn)
-                : map.ffaSpawns.get(RNG.nextInt(map.ffaSpawns.size()));
+                : pickFarthestFfaSpawn(lvl, map.ffaSpawns);
 
             // Spread tightly around spawn and ensure no wall collision
             double sx = sp.x() + (RNG.nextDouble() - 0.5) * 1.5;
@@ -130,7 +130,7 @@ public final class BotManager {
             }
 
             if (bot.getAttribute(Attributes.MOVEMENT_SPEED) != null) {
-                bot.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.34);
+                bot.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.30);
             }
             if (bot.getAttribute(Attributes.FOLLOW_RANGE) != null) {
                 bot.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(80.0);
@@ -246,6 +246,26 @@ public final class BotManager {
             target.invulnerableTime = 0;
             target.hurt(lvl.damageSources().mobAttack(bot), data.difficulty.damage);
         }
+    }
+
+    private static ArenaMap.SpawnPoint pickFarthestFfaSpawn(ServerLevel lvl, List<ArenaMap.SpawnPoint> spawns) {
+        if (lvl.players().isEmpty()) {
+            return spawns.get(RNG.nextInt(spawns.size()));
+        }
+        ArenaMap.SpawnPoint best = spawns.get(0);
+        double bestMinDist = -1.0;
+        for (ArenaMap.SpawnPoint sp : spawns) {
+            double minDist = Double.MAX_VALUE;
+            for (ServerPlayer p : lvl.players()) {
+                double d = p.position().distanceToSqr(sp.x(), sp.y(), sp.z());
+                if (d < minDist) minDist = d;
+            }
+            if (minDist > bestMinDist) {
+                bestMinDist = minDist;
+                best = sp;
+            }
+        }
+        return best;
     }
 
     private static double findSafeY(ServerLevel lvl, double x, double baseY, double z) {
