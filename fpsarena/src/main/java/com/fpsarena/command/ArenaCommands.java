@@ -141,6 +141,18 @@ public final class ArenaCommands {
             return 1;
         }));
 
+        // /q & /queue (join or leave match queue)
+        d.register(Commands.literal("q").executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayerOrException();
+            MatchManager.INSTANCE.toggleQueue(p);
+            return 1;
+        }));
+        d.register(Commands.literal("queue").executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayerOrException();
+            MatchManager.INSTANCE.toggleQueue(p);
+            return 1;
+        }));
+
         // /sb (match scoreboard)
         d.register(Commands.literal("sb").executes(ctx -> {
             MatchManager.INSTANCE.broadcastMatchStandings(ctx.getSource().getServer());

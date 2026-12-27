@@ -50,6 +50,7 @@ public final class MatchManager {
     private int redScore = 0;
     private int blueScore = 0;
     private final Map<UUID, Boolean> teams = new HashMap<>(); // true = red
+    private final Set<UUID> queue = new HashSet<>();
     private final Map<UUID, Integer> matchKills = new HashMap<>();
     private final Map<UUID, Integer> matchDeaths = new HashMap<>();
     private final Map<UUID, Integer> gunGameTier = new HashMap<>();
@@ -90,21 +91,35 @@ public final class MatchManager {
         INSTANCE.bossBar.addPlayer(p);
         p.sendSystemMessage(Component.literal("Welcome to FPS Arena! Level " + prof.level + " (" + prof.rankTitle() + ") | $" + prof.coins + " Coins")
                 .withStyle(ChatFormatting.GOLD));
-        p.sendSystemMessage(Component.literal("Commands: /vote, /loadout, /shop, /range, /play, /sb, /stats, /top")
-                .withStyle(ChatFormatting.GRAY));
-        if (INSTANCE.phase == Phase.PLAYING || INSTANCE.phase == Phase.COUNTDOWN) {
-            INSTANCE.assignPlayerToMatch(p);
-        } else {
-            ShootingRange.sendToRange(p);
-        }
+        p.sendSystemMessage(Component.literal("Type /q to join the match queue! Commands: /q, /vote, /loadout, /shop, /range, /sb, /stats")
+                .withStyle(ChatFormatting.YELLOW));
+        ShootingRange.sendToRange(p);
     }
 
     @SubscribeEvent
     public static void onPlayerLeave(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) {
+            INSTANCE.queue.remove(p.getUUID());
             INSTANCE.bossBar.removePlayer(p);
             ProfileManager.save();
         }
+    }
+
+    public boolean toggleQueue(ServerPlayer p) {
+        UUID id = p.getUUID();
+        if (queue.contains(id)) {
+            queue.remove(id);
+            teams.remove(id);
+            ShootingRange.sendToRange(p);
+            p.sendSystemMessage(Component.literal("Left the match queue. You are in the Shooting Range.").withStyle(ChatFormatting.YELLOW));
+            return false;
+        }
+        queue.add(id);
+        p.sendSystemMessage(Component.literal("Joined the match queue! (" + queue.size() + " in queue)").withStyle(ChatFormatting.GREEN));
+        if (phase == Phase.PLAYING || phase == Phase.COUNTDOWN) {
+            assignPlayerToMatch(p);
+        }
+        return true;
     }
 
     @SubscribeEvent
@@ -173,11 +188,13 @@ public final class MatchManager {
 
     private void tick(MinecraftServer server) {
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
-        if (players.isEmpty()) {
+        List<ServerPlayer> queued = players.stream().filter(p -> queue.contains(p.getUUID())).toList();
+        if (queued.isEmpty()) {
             if (phase != Phase.WAITING) {
                 BotManager.clear(server);
                 phase = Phase.WAITING;
             }
+            updateBossBar("SPAWN & RANGE - Type /q to join the match!", BossEvent.BossBarColor.WHITE, 1f);
             return;
         }
 
@@ -216,7 +233,7 @@ public final class MatchManager {
                     updateSidebarScoreboard(p);
                 }
             }
-            for (ServerPlayer p : players) {
+            for (ServerPlayer p : queued) {
                 if (p.getY() < currentMap.voidY) {
                     spawnPlayerInArena(p);
                 }
@@ -253,7 +270,8 @@ public final class MatchManager {
         domOwners.clear();
         teams.clear();
 
-        List<ServerPlayer> players = new ArrayList<>(server.getPlayerList().getPlayers());
+        List<ServerPlayer> players = new ArrayList<>(server.getPlayerList().getPlayers().stream()
+                .filter(p -> queue.contains(p.getUUID())).toList());
         Collections.shuffle(players);
         for (int i = 0; i < players.size(); i++) {
             teams.put(players.get(i).getUUID(), i % 2 == 0);
@@ -267,7 +285,7 @@ public final class MatchManager {
         phase = Phase.PLAYING;
         phaseTicks = currentMode.durationSeconds * 20;
         // Auto-fill with bots up to 10 total combatants (5v5)
-        int neededBots = Math.max(0, 10 - server.getPlayerList().getPlayerCount());
+        int neededBots = Math.max(0, 10 - queue.size());
         if (neededBots > 0) {
             BotManager.spawnBots(server, currentMap, currentMode, neededBots, BotManager.Difficulty.NORMAL);
         }

@@ -81,9 +81,9 @@ public final class ShootingRange {
         BlockState upper = targetBlock.defaultBlockState();
 
         for (Property<?> prop : lower.getProperties()) {
-            if (prop.getName().equals("facing") && prop.getPossibleValues().contains(Direction.NORTH)) {
-                lower = lower.setValue((Property) prop, Direction.NORTH);
-                upper = upper.setValue((Property) prop, Direction.NORTH);
+            if (prop.getName().equals("facing") && prop.getPossibleValues().contains(Direction.SOUTH)) {
+                lower = lower.setValue((Property) prop, Direction.SOUTH);
+                upper = upper.setValue((Property) prop, Direction.SOUTH);
             } else if (prop == BlockStateProperties.DOUBLE_BLOCK_HALF) {
                 lower = lower.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER);
                 upper = upper.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER);
