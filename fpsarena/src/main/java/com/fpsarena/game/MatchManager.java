@@ -17,15 +17,21 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.ScoreHolder;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
@@ -48,14 +54,14 @@ public final class MatchManager {
     private ArenaMap currentMap = ArenaMap.get("cirrus_park");
     private GameMode currentMode = GameMode.TDM;
 
+    private int goldScore = 0;
     private int redScore = 0;
-    private int blueScore = 0;
-    private final Map<UUID, Boolean> teams = new HashMap<>(); // true = red
+    private final Map<UUID, Boolean> teams = new HashMap<>(); // true = GOLD, false = RED
     private final Set<UUID> queue = new HashSet<>();
     private final Map<UUID, Integer> matchKills = new HashMap<>();
     private final Map<UUID, Integer> matchDeaths = new HashMap<>();
     private final Map<UUID, Integer> gunGameTier = new HashMap<>();
-    private final Map<String, Integer> domOwners = new HashMap<>(); // 0=neutral, 1=red, -1=blue
+    private final Map<String, Integer> domOwners = new HashMap<>(); // 0=neutral, 1=gold, -1=red
 
     private final ServerBossEvent bossBar = new ServerBossEvent(
             Component.literal("FPS Arena"), BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.PROGRESS);
@@ -67,28 +73,59 @@ public final class MatchManager {
     public Phase phase() { return phase; }
     public ArenaMap currentMap() { return currentMap; }
     public GameMode currentMode() { return currentMode; }
-    public boolean isRed(UUID id) { return teams.getOrDefault(id, true); }
+    public boolean isGold(UUID id) { return teams.getOrDefault(id, true); }
 
+    /**
+     * Only returns true when BOTH UUIDs are explicitly tracked combatants on the same team.
+     * Never defaults untracked/orphaned entities to teammate!
+     */
     public boolean isTeammate(UUID a, UUID b) {
         if (!currentMode.teamBased) return false;
-        return teamRed(a) == teamRed(b);
+        Boolean ta = teamOf(a);
+        Boolean tb = teamOf(b);
+        return ta != null && tb != null && ta.equals(tb);
     }
 
-    private boolean teamRed(UUID id) {
+    private Boolean teamOf(UUID id) {
         BotManager.BotData bot = BotManager.get(id);
-        if (bot != null) return bot.redTeam;
-        return isRed(id);
+        if (bot != null) return bot.goldTeam;
+        return teams.get(id);
+    }
+
+    private static boolean isArenaDimension(ServerLevel lvl) {
+        return lvl.dimension().location().getNamespace().equals(FpsArena.MODID);
     }
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent e) {
         ProfileManager.load(e.getServer());
         ShootingRange.ensureBuilt(e.getServer());
+        BotManager.clear(e.getServer());
     }
 
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent e) {
+        BotManager.clear(e.getServer());
         ProfileManager.save();
+    }
+
+    /**
+     * Auto-purges any orphaned saved bots (from older runs/chunks) and prevents natural mobs
+     * from spawning inside arena dimensions.
+     */
+    @SubscribeEvent
+    public static void onEntityJoin(EntityJoinLevelEvent e) {
+        if (!(e.getLevel() instanceof ServerLevel lvl)) return;
+        Entity ent = e.getEntity();
+        if (ent.getTags().contains(BotManager.BOT_TAG) && !BotManager.isTrackedBot(ent.getUUID())) {
+            e.setCanceled(true);
+            ent.discard();
+            return;
+        }
+        if (isArenaDimension(lvl) && ent instanceof Mob && !BotManager.isTrackedBot(ent.getUUID())) {
+            e.setCanceled(true);
+            ent.discard();
+        }
     }
 
     @SubscribeEvent
@@ -141,8 +178,8 @@ public final class MatchManager {
             }
             return;
         }
-        net.minecraft.world.entity.Entity rawAttacker = e.getSource().getEntity();
-        if (rawAttacker == null && e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile proj) {
+        Entity rawAttacker = e.getSource().getEntity();
+        if (rawAttacker == null && e.getSource().getDirectEntity() instanceof Projectile proj) {
             rawAttacker = proj.getOwner();
         }
         if (rawAttacker instanceof LivingEntity attacker && !attacker.getUUID().equals(e.getEntity().getUUID())) {
@@ -160,7 +197,11 @@ public final class MatchManager {
         MinecraftServer server = victim.getServer();
         if (server == null) return;
 
-        LivingEntity killer = e.getSource().getEntity() instanceof LivingEntity le ? le : victim.getKillCredit();
+        Entity rawKiller = e.getSource().getEntity();
+        if (rawKiller == null && e.getSource().getDirectEntity() instanceof Projectile proj) {
+            rawKiller = proj.getOwner();
+        }
+        LivingEntity killer = rawKiller instanceof LivingEntity le ? le : victim.getKillCredit();
 
         if (victim instanceof ServerPlayer vp) {
             KillstreakManager.reset(vp.getUUID());
@@ -171,11 +212,11 @@ public final class MatchManager {
 
         if (BotManager.isBot(victim)) {
             BotManager.BotData b = BotManager.remove(victim.getUUID());
-            if (b == null) return; // Already processed this bot's death
+            if (b == null) return; // Already processed or orphaned
             if (INSTANCE.phase == Phase.PLAYING && killer != null && !killer.getUUID().equals(victim.getUUID())) {
                 INSTANCE.handleKill(server, killer, victim);
             }
-            BotManager.spawnSingleBot(server, INSTANCE.currentMap, INSTANCE.currentMode, b.redTeam, b.difficulty);
+            BotManager.spawnSingleBot(server, INSTANCE.currentMap, INSTANCE.currentMode, b.goldTeam, b.difficulty);
             return;
         }
 
@@ -194,7 +235,11 @@ public final class MatchManager {
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) {
-            INSTANCE.spawnPlayerInArena(p);
+            if (INSTANCE.queue.contains(p.getUUID()) && (INSTANCE.phase == Phase.PLAYING || INSTANCE.phase == Phase.COUNTDOWN)) {
+                INSTANCE.spawnPlayerInArena(p);
+            } else {
+                ShootingRange.sendToRange(p);
+            }
         }
     }
 
@@ -252,14 +297,25 @@ public final class MatchManager {
                 updatePlayingHud(server);
             }
             if (phaseTicks % 20 == 0) {
+                // Sweep any untracked stray mobs in the current arena
+                ServerLevel arenaLvl = currentMap.level(server);
+                List<Entity> stray = new ArrayList<>();
+                for (Entity ent : arenaLvl.getAllEntities()) {
+                    if (ent instanceof Mob && !BotManager.isTrackedBot(ent.getUUID())) {
+                        stray.add(ent);
+                    }
+                }
+                for (Entity ent : stray) ent.discard();
+
                 int targetBots = Math.max(0, 10 - queue.size());
                 if (BotManager.all().size() < targetBots) {
                     int missing = targetBots - BotManager.all().size();
-                    long goldBots = BotManager.all().stream().filter(b -> b.redTeam).count();
-                    long redBots = BotManager.all().size() - goldBots;
+                    long goldCount = queued.stream().filter(p -> isGold(p.getUUID())).count()
+                            + BotManager.all().stream().filter(b -> b.goldTeam).count();
+                    long redCount = queued.size() + BotManager.all().size() - goldCount;
                     for (int i = 0; i < missing; i++) {
-                        boolean spawnGold = goldBots <= redBots;
-                        if (spawnGold) goldBots++; else redBots++;
+                        boolean spawnGold = goldCount <= redCount;
+                        if (spawnGold) goldCount++; else redCount++;
                         BotManager.spawnSingleBot(server, currentMap, currentMode, spawnGold, BotManager.Difficulty.NORMAL);
                     }
                 }
@@ -296,8 +352,8 @@ public final class MatchManager {
     private void startCountdown(MinecraftServer server) {
         BotManager.clear(server);
         KillstreakManager.resetAll();
+        goldScore = 0;
         redScore = 0;
-        blueScore = 0;
         matchKills.clear();
         matchDeaths.clear();
         gunGameTier.clear();
@@ -316,12 +372,16 @@ public final class MatchManager {
     }
 
     private void startPlaying(MinecraftServer server) {
+        BotManager.clear(server);
         phase = Phase.PLAYING;
         phaseTicks = currentMode.durationSeconds * 20;
-        // Auto-fill with bots up to 10 total combatants (5v5)
         int neededBots = Math.max(0, 10 - queue.size());
-        if (neededBots > 0) {
-            BotManager.spawnBots(server, currentMap, currentMode, neededBots, BotManager.Difficulty.NORMAL);
+        long goldCount = teams.values().stream().filter(b -> b).count();
+        long redCount = teams.size() - goldCount;
+        for (int i = 0; i < neededBots; i++) {
+            boolean spawnGold = goldCount <= redCount;
+            if (spawnGold) goldCount++; else redCount++;
+            BotManager.spawnSingleBot(server, currentMap, currentMode, spawnGold, BotManager.Difficulty.NORMAL);
         }
         server.getPlayerList().broadcastSystemMessage(
                 Component.literal("MATCH STARTED: " + currentMode.displayName + " on " + currentMap.displayName + "! " + currentMode.description)
@@ -329,20 +389,18 @@ public final class MatchManager {
     }
 
     private void handleKill(MinecraftServer server, LivingEntity killer, LivingEntity victim) {
-        boolean killerRed = killer instanceof ServerPlayer kp ? isRed(kp.getUUID())
-                : (BotManager.get(killer.getUUID()) != null && BotManager.get(killer.getUUID()).redTeam);
-
+        Boolean killerGold = teamOf(killer.getUUID());
         int kCount = matchKills.merge(killer.getUUID(), 1, Integer::sum);
 
-        if (currentMode == GameMode.TDM) {
-            if (killerRed) redScore++;
-            else blueScore++;
-            if (redScore >= currentMode.scoreLimit || blueScore >= currentMode.scoreLimit) {
-                endMatch(server, (redScore > blueScore ? "GOLD TEAM" : "RED TEAM") + " WINS!");
+        if (currentMode == GameMode.TDM && killerGold != null) {
+            if (killerGold) goldScore++;
+            else redScore++;
+            if (goldScore >= currentMode.scoreLimit || redScore >= currentMode.scoreLimit) {
+                endMatch(server, (goldScore > redScore ? "GOLD TEAM" : "RED TEAM") + " WINS!");
             }
         } else if (currentMode == GameMode.FFA) {
             if (kCount >= currentMode.scoreLimit) {
-                endMatch(server, killer.getScoreboardName() + " WINS FFA!");
+                endMatch(server, displayName(killer) + " WINS FFA!");
             }
         } else if (currentMode == GameMode.GUN_GAME && killer instanceof ServerPlayer kp) {
             int nextTier = gunGameTier.merge(kp.getUUID(), 1, Integer::sum);
@@ -369,7 +427,6 @@ public final class MatchManager {
             }
         }
 
-        // Only show killfeed in chat when a real player is involved (avoid bot-vs-bot chat spam)
         if (killer instanceof ServerPlayer || victim instanceof ServerPlayer) {
             server.getPlayerList().broadcastSystemMessage(
                     Component.literal("☠ " + displayName(killer)).withStyle(ChatFormatting.YELLOW)
@@ -387,41 +444,41 @@ public final class MatchManager {
     private void tickDomination(MinecraftServer server) {
         ServerLevel lvl = currentMap.level(server);
         for (ArenaMap.DomZone z : currentMap.domZones) {
-            int redNear = 0, blueNear = 0;
+            int goldNear = 0, redNear = 0;
             for (ServerPlayer p : lvl.players()) {
                 if (!p.isAlive() || p.isSpectator()) continue;
                 if (p.position().distanceTo(z.vec()) <= z.radius()) {
-                    if (isRed(p.getUUID())) redNear++;
-                    else blueNear++;
+                    if (isGold(p.getUUID())) goldNear++;
+                    else redNear++;
                 }
             }
             for (BotManager.BotData b : BotManager.all()) {
-                var e = lvl.getEntity(b.entityId);
+                Entity e = lvl.getEntity(b.entityId);
                 if (e != null && e.isAlive() && e.position().distanceTo(z.vec()) <= z.radius()) {
-                    if (b.redTeam) redNear++;
-                    else blueNear++;
+                    if (b.goldTeam) goldNear++;
+                    else redNear++;
                 }
             }
             int prev = domOwners.getOrDefault(z.label(), 0);
-            if (redNear > blueNear && prev != 1) {
+            if (goldNear > redNear && prev != 1) {
                 domOwners.put(z.label(), 1);
                 server.getPlayerList().broadcastSystemMessage(
                         Component.literal("Zone " + z.label() + " captured by GOLD TEAM!").withStyle(ChatFormatting.GOLD), false);
-            } else if (blueNear > redNear && prev != -1) {
+            } else if (redNear > goldNear && prev != -1) {
                 domOwners.put(z.label(), -1);
                 server.getPlayerList().broadcastSystemMessage(
                         Component.literal("Zone " + z.label() + " captured by RED TEAM!").withStyle(ChatFormatting.RED), false);
             }
             int owner = domOwners.getOrDefault(z.label(), 0);
-            if (owner == 1) redScore++;
-            else if (owner == -1) blueScore++;
+            if (owner == 1) goldScore++;
+            else if (owner == -1) redScore++;
 
-            Vector3f color = owner == 1 ? new Vector3f(1f, 0.2f, 0.2f)
-                    : (owner == -1 ? new Vector3f(0.2f, 0.4f, 1f) : new Vector3f(0.9f, 0.9f, 0.9f));
+            Vector3f color = owner == 1 ? new Vector3f(1f, 0.84f, 0f)
+                    : (owner == -1 ? new Vector3f(1f, 0.15f, 0.15f) : new Vector3f(0.9f, 0.9f, 0.9f));
             lvl.sendParticles(new DustParticleOptions(color, 1.5f), z.x(), z.y() + 1.2, z.z(), 8, z.radius() * 0.4, 0.3, z.radius() * 0.4, 0);
         }
-        if (redScore >= currentMode.scoreLimit || blueScore >= currentMode.scoreLimit) {
-            endMatch(server, (redScore > blueScore ? "GOLD TEAM" : "RED TEAM") + " WINS DOMINATION!");
+        if (goldScore >= currentMode.scoreLimit || redScore >= currentMode.scoreLimit) {
+            endMatch(server, (goldScore > redScore ? "GOLD TEAM" : "RED TEAM") + " WINS DOMINATION!");
         }
     }
 
@@ -433,8 +490,9 @@ public final class MatchManager {
                 Component.literal("══════ " + reason + " ══════").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
         broadcastMatchStandings(server);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (!queue.contains(p.getUUID())) continue;
             boolean won = !currentMode.teamBased ? matchKills.getOrDefault(p.getUUID(), 0) > 0
-                    : (isRed(p.getUUID()) ? redScore >= blueScore : blueScore >= redScore);
+                    : (isGold(p.getUUID()) ? goldScore >= redScore : redScore >= goldScore);
             if (won) {
                 ProfileManager.PlayerProfile prof = ProfileManager.get(p.getUUID(), p.getScoreboardName());
                 prof.wins++;
@@ -448,17 +506,17 @@ public final class MatchManager {
 
     private void assignPlayerToMatch(ServerPlayer p) {
         if (!teams.containsKey(p.getUUID())) {
-            long reds = teams.values().stream().filter(b -> b).count();
-            long blues = teams.size() - reds;
-            teams.put(p.getUUID(), reds <= blues);
+            long golds = teams.values().stream().filter(b -> b).count();
+            long reds = teams.size() - golds;
+            teams.put(p.getUUID(), golds <= reds);
         }
         spawnPlayerInArena(p);
     }
 
     public void spawnPlayerInArena(ServerPlayer p) {
         ServerLevel lvl = currentMap.level(p.server);
-        boolean red = isRed(p.getUUID());
-        ArenaMap.SpawnPoint sp = currentMode.teamBased ? (red ? currentMap.redSpawn : currentMap.blueSpawn)
+        boolean gold = isGold(p.getUUID());
+        ArenaMap.SpawnPoint sp = currentMode.teamBased ? (gold ? currentMap.redSpawn : currentMap.blueSpawn)
                 : currentMap.ffaSpawns.get(RNG.nextInt(currentMap.ffaSpawns.size()));
         p.setGameMode(GameType.ADVENTURE);
         p.teleportTo(lvl, sp.x(), sp.y(), sp.z(), sp.yaw(), 0f);
@@ -469,11 +527,11 @@ public final class MatchManager {
             int tier = gunGameTier.getOrDefault(p.getUUID(), 0);
             p.getInventory().clearContent();
             p.getInventory().setItem(0, TaczHelper.createGun(TaczHelper.GUN_GAME_LADDER.get(Math.min(tier, 19)), 30));
-            p.getInventory().setItem(3, new ItemStack(net.minecraft.world.item.Items.ENDER_PEARL, 8));
+            p.getInventory().setItem(3, new ItemStack(Items.ENDER_PEARL, 8));
             p.getInventory().setItem(7, TaczHelper.createAllTypeCreativeAmmoBox());
         } else {
             ProfileManager.LoadoutSlot slot = prof.loadouts.get(Math.min(prof.activeSlot, prof.loadouts.size() - 1));
-            ShopCatalog.giveLoadout(p, slot, red, currentMode.teamBased);
+            ShopCatalog.giveLoadout(p, slot, gold, currentMode.teamBased);
         }
     }
 
@@ -481,7 +539,7 @@ public final class MatchManager {
         int sec = Math.max(0, phaseTicks / 20);
         String timeStr = String.format("%d:%02d", sec / 60, sec % 60);
         String scoreStr = currentMode.teamBased
-                ? ("GOLD " + redScore + " - " + blueScore + " RED")
+                ? ("GOLD " + goldScore + " - " + redScore + " RED")
                 : ("Limit: " + currentMode.scoreLimit + " kills");
         updateBossBar(currentMode.shortName + " | " + currentMap.displayName + " | " + scoreStr + " | " + timeStr,
                 BossEvent.BossBarColor.BLUE, Math.max(0f, Math.min(1f, phaseTicks / (float) (currentMode.durationSeconds * 20))));
@@ -502,14 +560,14 @@ public final class MatchManager {
 
     public void broadcastMatchStandings(MinecraftServer server) {
         server.getPlayerList().broadcastSystemMessage(
-                Component.literal("  Player / Bot  |  Kills / Deaths (K/D)").withStyle(ChatFormatting.AQUA), false);
+                Component.literal("  Player  |  Kills / Deaths (K/D)").withStyle(ChatFormatting.AQUA), false);
         List<ServerPlayer> players = new ArrayList<>(server.getPlayerList().getPlayers());
         players.sort(Comparator.comparingInt((ServerPlayer p) -> matchKills.getOrDefault(p.getUUID(), 0)).reversed());
         for (ServerPlayer p : players) {
             int k = matchKills.getOrDefault(p.getUUID(), 0);
             int d = matchDeaths.getOrDefault(p.getUUID(), 0);
             double kd = d == 0 ? k : Math.round((k * 100.0) / d) / 100.0;
-            ChatFormatting c = !currentMode.teamBased ? ChatFormatting.YELLOW : (isRed(p.getUUID()) ? ChatFormatting.RED : ChatFormatting.BLUE);
+            ChatFormatting c = !currentMode.teamBased ? ChatFormatting.YELLOW : (isGold(p.getUUID()) ? ChatFormatting.GOLD : ChatFormatting.RED);
             server.getPlayerList().broadcastSystemMessage(
                     Component.literal("  " + p.getScoreboardName()).withStyle(c)
                             .append(Component.literal("  -  " + k + " / " + d + " (" + kd + " K/D)").withStyle(ChatFormatting.WHITE)), false);
@@ -540,7 +598,7 @@ public final class MatchManager {
         lines.add("§7Time: §f" + timeStr);
         lines.add("§1 ");
         if (currentMode.teamBased) {
-            lines.add("§6Gold: §f" + redScore + "  §cRed: §f" + blueScore);
+            lines.add("§6Gold: §f" + goldScore + "  §cRed: §f" + redScore);
         } else {
             lines.add("§eTarget: §f" + currentMode.scoreLimit + " kills");
         }
@@ -552,7 +610,7 @@ public final class MatchManager {
 
         int score = lines.size();
         for (String line : lines) {
-            sb.getOrCreatePlayerScore(net.minecraft.world.scores.ScoreHolder.forNameOnly(line), obj).set(score--);
+            sb.getOrCreatePlayerScore(ScoreHolder.forNameOnly(line), obj).set(score--);
         }
     }
 }

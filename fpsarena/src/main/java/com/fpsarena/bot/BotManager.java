@@ -5,6 +5,8 @@ import com.fpsarena.game.GameMode;
 import com.fpsarena.game.MatchManager;
 import com.fpsarena.tacz.TaczHelper;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -12,6 +14,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,14 +25,18 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Unbreakable;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class BotManager {
+    public static final String BOT_TAG = "fpsarena_bot";
+
     public enum Difficulty {
         EASY(0.45f, 2.0f, 16),
         NORMAL(0.62f, 3.0f, 12),
@@ -47,15 +56,15 @@ public final class BotManager {
     public static class BotData {
         public final UUID entityId;
         public final String name;
-        public boolean redTeam;
-        public Difficulty difficulty;
+        public final boolean goldTeam;
+        public final Difficulty difficulty;
         public int cooldown;
         public int gunGameTier = 0;
 
-        public BotData(UUID entityId, String name, boolean redTeam, Difficulty difficulty) {
+        public BotData(UUID entityId, String name, boolean goldTeam, Difficulty difficulty) {
             this.entityId = entityId;
             this.name = name;
-            this.redTeam = redTeam;
+            this.goldTeam = goldTeam;
             this.difficulty = difficulty;
         }
     }
@@ -64,29 +73,39 @@ public final class BotManager {
             "Ghost", "Price", "Soap", "Gaz", "Roach", "Mason", "Woods", "Hudson", "Makarov", "Reznov", "Kamarov", "Nikolai"
     );
     private static final Map<UUID, BotData> BOTS = new ConcurrentHashMap<>();
+    private static final AtomicInteger NAME_SEQ = new AtomicInteger(0);
     private static final Random RNG = new Random();
 
     public static Collection<BotData> all() {
         return BOTS.values();
     }
 
-    public static boolean isBot(LivingEntity entity) {
-        return entity != null && BOTS.containsKey(entity.getUUID());
+    public static boolean isTrackedBot(UUID id) {
+        return id != null && BOTS.containsKey(id);
+    }
+
+    public static boolean isBot(Entity entity) {
+        return entity != null && (BOTS.containsKey(entity.getUUID()) || entity.getTags().contains(BOT_TAG));
     }
 
     public static BotData get(UUID id) {
-        return BOTS.get(id);
+        return id == null ? null : BOTS.get(id);
     }
 
     public static BotData remove(UUID id) {
-        return BOTS.remove(id);
+        return id == null ? null : BOTS.remove(id);
     }
 
     public static void clear(MinecraftServer server) {
         for (ServerLevel lvl : server.getAllLevels()) {
-            for (UUID id : List.copyOf(BOTS.keySet())) {
-                var e = lvl.getEntity(id);
-                if (e != null) e.discard();
+            List<Entity> toDiscard = new ArrayList<>();
+            for (Entity e : lvl.getAllEntities()) {
+                if (BOTS.containsKey(e.getUUID()) || e.getTags().contains(BOT_TAG)) {
+                    toDiscard.add(e);
+                }
+            }
+            for (Entity e : toDiscard) {
+                e.discard();
             }
         }
         BOTS.clear();
@@ -98,54 +117,60 @@ public final class BotManager {
         }
     }
 
-    public static void spawnSingleBot(MinecraftServer server, ArenaMap map, GameMode mode, boolean red, Difficulty diff) {
+    public static void spawnSingleBot(MinecraftServer server, ArenaMap map, GameMode mode, boolean goldTeam, Difficulty diff) {
         ServerLevel lvl = map.level(server);
         ArenaMap.SpawnPoint sp = mode.teamBased
-                ? (red ? map.redSpawn : map.blueSpawn)
+                ? (goldTeam ? map.redSpawn : map.blueSpawn)
                 : pickFarthestFfaSpawn(lvl, map.ffaSpawns);
 
-            // Spread tightly around spawn and ensure no wall collision
-            double sx = sp.x() + (RNG.nextDouble() - 0.5) * 1.5;
-            double sz = sp.z() + (RNG.nextDouble() - 0.5) * 1.5;
-            double sy = findSafeY(lvl, sx, sp.y(), sz);
+        double sx = sp.x() + (RNG.nextDouble() - 0.5) * 1.5;
+        double sz = sp.z() + (RNG.nextDouble() - 0.5) * 1.5;
+        double sy = findSafeY(lvl, sx, sp.y(), sz);
 
-            Skeleton bot = new Skeleton(EntityType.SKELETON, lvl);
-            bot.setPos(sx, sy, sz);
-            if (!lvl.noCollision(bot)) {
-                bot.setPos(sp.x(), sp.y(), sp.z());
-            }
-            bot.setYRot(sp.yaw());
-            bot.setPersistenceRequired();
-            bot.getTags().add("fpsarena_bot");
+        Skeleton bot = new Skeleton(EntityType.SKELETON, lvl);
+        bot.setPos(sx, sy, sz);
+        if (!lvl.noCollision(bot)) {
+            bot.setPos(sp.x(), sp.y(), sp.z());
+        }
+        bot.setYRot(sp.yaw());
+        bot.addTag(BOT_TAG);
+        bot.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION, 0, false, false));
 
-            String botName = (mode.teamBased ? (red ? "[GOLD] " : "[RED] ") : "[BOT] ") + NAMES.get(BOTS.size() % NAMES.size());
-            ChatFormatting color = mode.teamBased ? (red ? ChatFormatting.GOLD : ChatFormatting.RED) : ChatFormatting.YELLOW;
-            bot.setCustomName(Component.literal(botName).withStyle(color));
-            bot.setCustomNameVisible(true);
+        String baseName = NAMES.get(Math.floorMod(NAME_SEQ.getAndIncrement(), NAMES.size()));
+        String botName = (mode.teamBased ? (goldTeam ? "[GOLD] " : "[RED] ") : "[BOT] ") + baseName;
+        ChatFormatting color = mode.teamBased ? (goldTeam ? ChatFormatting.GOLD : ChatFormatting.RED) : ChatFormatting.YELLOW;
+        bot.setCustomName(Component.literal(botName).withStyle(color));
+        bot.setCustomNameVisible(true);
 
-            // Clear visual team identity (Gold vs Red) without heavy armor tankiness
-            bot.setItemSlot(EquipmentSlot.HEAD, new ItemStack(mode.teamBased ? (red ? Items.GOLDEN_HELMET : Items.RED_WOOL) : Items.IRON_HELMET));
-            if (mode.teamBased && red) {
-                bot.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.GOLDEN_CHESTPLATE));
-            }
-            bot.setItemSlot(EquipmentSlot.MAINHAND, TaczHelper.createGun(red ? "tacz:m4a1" : "tacz:ak47", 30));
-            for (EquipmentSlot slot : EquipmentSlot.values()) {
-                bot.setDropChance(slot, 0.0f);
-            }
+        // Unbreakable team helmet so bots never burn or lose team color
+        ItemStack helm = new ItemStack(mode.teamBased ? (goldTeam ? Items.GOLDEN_HELMET : Items.RED_WOOL) : Items.IRON_HELMET);
+        helm.set(DataComponents.UNBREAKABLE, new Unbreakable(false));
+        bot.setItemSlot(EquipmentSlot.HEAD, helm);
+        if (mode.teamBased && goldTeam) {
+            ItemStack chest = new ItemStack(Items.GOLDEN_CHESTPLATE);
+            chest.set(DataComponents.UNBREAKABLE, new Unbreakable(false));
+            bot.setItemSlot(EquipmentSlot.CHEST, chest);
+        }
+        bot.setItemSlot(EquipmentSlot.MAINHAND, TaczHelper.createGun(goldTeam ? "tacz:m4a1" : "tacz:ak47", 30));
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            bot.setDropChance(slot, 0.0f);
+        }
 
-            if (bot.getAttribute(Attributes.MOVEMENT_SPEED) != null) {
-                bot.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.30);
-            }
-            if (bot.getAttribute(Attributes.FOLLOW_RANGE) != null) {
-                bot.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(80.0);
-            }
+        if (bot.getAttribute(Attributes.MOVEMENT_SPEED) != null) {
+            bot.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.30);
+        }
+        if (bot.getAttribute(Attributes.FOLLOW_RANGE) != null) {
+            bot.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(80.0);
+        }
 
-            // Clear default skeleton bow AI so we control movement & gunshots
-            bot.goalSelector.removeAllGoals(g -> true);
-            bot.targetSelector.removeAllGoals(g -> true);
+        bot.goalSelector.removeAllGoals(g -> true);
+        bot.targetSelector.removeAllGoals(g -> true);
 
-            lvl.addFreshEntity(bot);
-            BOTS.put(bot.getUUID(), new BotData(bot.getUUID(), botName, red, diff));
+        // Register in BOTS *before* addFreshEntity so EntityJoinLevelEvent recognizes it as live
+        BOTS.put(bot.getUUID(), new BotData(bot.getUUID(), botName, goldTeam, diff));
+        if (!lvl.addFreshEntity(bot)) {
+            BOTS.remove(bot.getUUID());
+        }
     }
 
     public static void tick(MinecraftServer server, MatchManager mm) {
@@ -155,15 +180,17 @@ public final class BotManager {
         ServerLevel lvl = map.level(server);
 
         for (BotData data : List.copyOf(BOTS.values())) {
-            var raw = lvl.getEntity(data.entityId);
+            Entity raw = lvl.getEntity(data.entityId);
             if (!(raw instanceof Mob bot) || !bot.isAlive()) {
                 BOTS.remove(data.entityId);
                 continue;
             }
-            // Void respawn
+            if (bot.isOnFire()) {
+                bot.clearFire();
+            }
             if (bot.getY() < map.voidY) {
-                ArenaMap.SpawnPoint sp = mode.teamBased ? (data.redTeam ? map.redSpawn : map.blueSpawn)
-                        : map.ffaSpawns.get(RNG.nextInt(map.ffaSpawns.size()));
+                ArenaMap.SpawnPoint sp = mode.teamBased ? (data.goldTeam ? map.redSpawn : map.blueSpawn)
+                        : pickFarthestFfaSpawn(lvl, map.ffaSpawns);
                 bot.teleportTo(sp.x(), sp.y(), sp.z());
             }
 
@@ -188,12 +215,11 @@ public final class BotManager {
                     data.cooldown = data.difficulty.fireIntervalTicks;
                 }
             } else {
-                // Roam toward center or Domination zones so bots never stand idle
                 if (mode == GameMode.DOMINATION && !map.domZones.isEmpty()) {
                     ArenaMap.DomZone z = map.domZones.get(Math.abs(bot.getId() + bot.tickCount / 100) % map.domZones.size());
                     bot.getNavigation().moveTo(z.x(), z.y(), z.z(), 1.2);
                 } else {
-                    ArenaMap.SpawnPoint opp = mode.teamBased ? (data.redTeam ? map.blueSpawn : map.redSpawn)
+                    ArenaMap.SpawnPoint opp = mode.teamBased ? (data.goldTeam ? map.blueSpawn : map.redSpawn)
                             : map.ffaSpawns.get(Math.abs(bot.getId()) % map.ffaSpawns.size());
                     bot.getNavigation().moveTo(opp.x(), opp.y(), opp.z(), 1.2);
                 }
@@ -217,7 +243,7 @@ public final class BotManager {
         for (BotData other : BOTS.values()) {
             if (other.entityId.equals(data.entityId)) continue;
             if (mm.isTeammate(bot.getUUID(), other.entityId)) continue;
-            var e = lvl.getEntity(other.entityId);
+            Entity e = lvl.getEntity(other.entityId);
             if (e instanceof LivingEntity le && le.isAlive()) {
                 double d = bot.distanceToSqr(le);
                 if (d < bestDist) {
@@ -278,7 +304,7 @@ public final class BotManager {
         int bz = (int) Math.floor(z);
         int by = (int) Math.floor(baseY);
         for (int dy = 2; dy >= -2; dy--) {
-            var pos = new net.minecraft.core.BlockPos(bx, by + dy, bz);
+            BlockPos pos = new BlockPos(bx, by + dy, bz);
             if (!lvl.getBlockState(pos.below()).isAir()
                     && lvl.getBlockState(pos).isAir()
                     && lvl.getBlockState(pos.above()).isAir()) {
