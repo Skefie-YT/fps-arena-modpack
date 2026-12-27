@@ -100,31 +100,28 @@ public final class BotManager {
                 ? (red ? map.redSpawn : map.blueSpawn)
                 : map.ffaSpawns.get(RNG.nextInt(map.ffaSpawns.size()));
 
-            // Spread cleanly around spawn and find safe ground
-            double sx = sp.x() + (RNG.nextDouble() - 0.5) * 4.0;
-            double sz = sp.z() + (RNG.nextDouble() - 0.5) * 4.0;
+            // Spread tightly around spawn and ensure no wall collision
+            double sx = sp.x() + (RNG.nextDouble() - 0.5) * 1.5;
+            double sz = sp.z() + (RNG.nextDouble() - 0.5) * 1.5;
             double sy = findSafeY(lvl, sx, sp.y(), sz);
 
             Skeleton bot = new Skeleton(EntityType.SKELETON, lvl);
             bot.setPos(sx, sy, sz);
+            if (!lvl.noCollision(bot)) {
+                bot.setPos(sp.x(), sp.y(), sp.z());
+            }
             bot.setYRot(sp.yaw());
             bot.setPersistenceRequired();
             bot.getTags().add("fpsarena_bot");
-            bot.setInvulnerable(false);
-            bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                    net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, 30, 4, false, false));
 
             String botName = "[BOT] " + NAMES.get(BOTS.size() % NAMES.size());
             ChatFormatting color = mode.teamBased ? (red ? ChatFormatting.GOLD : ChatFormatting.RED) : ChatFormatting.YELLOW;
             bot.setCustomName(Component.literal(botName).withStyle(color));
             bot.setCustomNameVisible(true);
 
-            // Equip tactical armor & TaCZ gun (Friendly/Team1 = GOLD, Enemy/Team2 = RED)
+            // Equip team helmet + TaCZ gun (no heavy armor so TTK feels like a real FPS)
             bot.setItemSlot(EquipmentSlot.HEAD, new ItemStack(mode.teamBased ? (red ? Items.GOLDEN_HELMET : Items.RED_WOOL) : Items.IRON_HELMET));
-            bot.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
-            bot.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
-            bot.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
-            bot.setItemSlot(EquipmentSlot.MAINHAND, TaczHelper.createGun(red ? "tacz:ak47" : "tacz:m4a1", 30));
+            bot.setItemSlot(EquipmentSlot.MAINHAND, TaczHelper.createGun(red ? "tacz:m4a1" : "tacz:ak47", 30));
             for (EquipmentSlot slot : EquipmentSlot.values()) {
                 bot.setDropChance(slot, 0.0f);
             }
