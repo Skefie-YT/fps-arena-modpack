@@ -76,7 +76,7 @@ public final class ShopCatalog {
         ItemStack chest = new ItemStack(Items.IRON_CHESTPLATE);
         ItemStack legs = new ItemStack(Items.IRON_LEGGINGS);
         ItemStack boots = new ItemStack(Items.IRON_BOOTS);
-        ItemStack helm = new ItemStack(teamBased ? (redTeam ? Items.RED_WOOL : Items.BLUE_WOOL) : Items.IRON_HELMET);
+        ItemStack helm = new ItemStack(teamBased ? (redTeam ? Items.GOLDEN_HELMET : Items.RED_WOOL) : Items.IRON_HELMET);
         p.setItemSlot(EquipmentSlot.HEAD, helm);
         p.setItemSlot(EquipmentSlot.CHEST, chest);
         p.setItemSlot(EquipmentSlot.LEGS, legs);

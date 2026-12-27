@@ -115,12 +115,12 @@ public final class BotManager {
                     net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, 30, 4, false, false));
 
             String botName = "[BOT] " + NAMES.get(BOTS.size() % NAMES.size());
-            ChatFormatting color = mode.teamBased ? (red ? ChatFormatting.RED : ChatFormatting.BLUE) : ChatFormatting.YELLOW;
+            ChatFormatting color = mode.teamBased ? (red ? ChatFormatting.GOLD : ChatFormatting.RED) : ChatFormatting.YELLOW;
             bot.setCustomName(Component.literal(botName).withStyle(color));
             bot.setCustomNameVisible(true);
 
-            // Equip tactical armor & TaCZ gun
-            bot.setItemSlot(EquipmentSlot.HEAD, new ItemStack(mode.teamBased ? (red ? Items.RED_WOOL : Items.BLUE_WOOL) : Items.IRON_HELMET));
+            // Equip tactical armor & TaCZ gun (Friendly/Team1 = GOLD, Enemy/Team2 = RED)
+            bot.setItemSlot(EquipmentSlot.HEAD, new ItemStack(mode.teamBased ? (red ? Items.GOLDEN_HELMET : Items.RED_WOOL) : Items.IRON_HELMET));
             bot.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
             bot.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
             bot.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
@@ -163,6 +163,7 @@ public final class BotManager {
                 bot.teleportTo(sp.x(), sp.y(), sp.z());
             }
 
+            bot.setTarget(null);
             LivingEntity target = findTarget(lvl, bot, data, mode, mm);
             if (target != null) {
                 bot.getLookControl().setLookAt(target, 30f, 30f);
@@ -176,7 +177,7 @@ public final class BotManager {
                 if (data.cooldown > 0) {
                     data.cooldown--;
                 } else if (hasLineOfSight(lvl, bot, target)) {
-                    fireAt(lvl, bot, target, data);
+                    fireAt(lvl, bot, target, data, mm);
                     data.cooldown = data.difficulty.fireIntervalTicks;
                 }
             } else if (mode == GameMode.DOMINATION && !map.domZones.isEmpty()) {
@@ -192,7 +193,7 @@ public final class BotManager {
 
         for (ServerPlayer p : lvl.players()) {
             if (!p.isAlive() || p.isSpectator() || p.isCreative()) continue;
-            if (mode.teamBased && mm.isRed(p.getUUID()) == data.redTeam) continue;
+            if (mm.isTeammate(bot.getUUID(), p.getUUID())) continue;
             double d = bot.distanceToSqr(p);
             if (d < bestDist) {
                 bestDist = d;
@@ -201,7 +202,7 @@ public final class BotManager {
         }
         for (BotData other : BOTS.values()) {
             if (other.entityId.equals(data.entityId)) continue;
-            if (mode.teamBased && other.redTeam == data.redTeam) continue;
+            if (mm.isTeammate(bot.getUUID(), other.entityId)) continue;
             var e = lvl.getEntity(other.entityId);
             if (e instanceof LivingEntity le && le.isAlive()) {
                 double d = bot.distanceToSqr(le);
@@ -221,7 +222,8 @@ public final class BotManager {
         return hit.getType() == HitResult.Type.MISS;
     }
 
-    private static void fireAt(ServerLevel lvl, Mob bot, LivingEntity target, BotData data) {
+    private static void fireAt(ServerLevel lvl, Mob bot, LivingEntity target, BotData data, MatchManager mm) {
+        if (mm.isTeammate(bot.getUUID(), target.getUUID())) return;
         lvl.playSound(null, bot.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.HOSTILE, 0.7f, 1.8f);
         Vec3 from = bot.getEyePosition();
         Vec3 to = target.getEyePosition();

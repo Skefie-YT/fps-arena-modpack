@@ -323,7 +323,7 @@ public final class MatchManager {
             if (killerRed) redScore++;
             else blueScore++;
             if (redScore >= currentMode.scoreLimit || blueScore >= currentMode.scoreLimit) {
-                endMatch(server, (redScore > blueScore ? "RED TEAM" : "BLUE TEAM") + " WINS!");
+                endMatch(server, (redScore > blueScore ? "GOLD TEAM" : "RED TEAM") + " WINS!");
             }
         } else if (currentMode == GameMode.FFA) {
             if (kCount >= currentMode.scoreLimit) {
@@ -388,11 +388,11 @@ public final class MatchManager {
             if (redNear > blueNear && prev != 1) {
                 domOwners.put(z.label(), 1);
                 server.getPlayerList().broadcastSystemMessage(
-                        Component.literal("Zone " + z.label() + " captured by RED TEAM!").withStyle(ChatFormatting.RED), false);
+                        Component.literal("Zone " + z.label() + " captured by GOLD TEAM!").withStyle(ChatFormatting.GOLD), false);
             } else if (blueNear > redNear && prev != -1) {
                 domOwners.put(z.label(), -1);
                 server.getPlayerList().broadcastSystemMessage(
-                        Component.literal("Zone " + z.label() + " captured by BLUE TEAM!").withStyle(ChatFormatting.BLUE), false);
+                        Component.literal("Zone " + z.label() + " captured by RED TEAM!").withStyle(ChatFormatting.RED), false);
             }
             int owner = domOwners.getOrDefault(z.label(), 0);
             if (owner == 1) redScore++;
@@ -403,7 +403,7 @@ public final class MatchManager {
             lvl.sendParticles(new DustParticleOptions(color, 1.5f), z.x(), z.y() + 1.2, z.z(), 8, z.radius() * 0.4, 0.3, z.radius() * 0.4, 0);
         }
         if (redScore >= currentMode.scoreLimit || blueScore >= currentMode.scoreLimit) {
-            endMatch(server, (redScore > blueScore ? "RED TEAM" : "BLUE TEAM") + " WINS DOMINATION!");
+            endMatch(server, (redScore > blueScore ? "GOLD TEAM" : "RED TEAM") + " WINS DOMINATION!");
         }
     }
 
@@ -462,7 +462,7 @@ public final class MatchManager {
         int sec = Math.max(0, phaseTicks / 20);
         String timeStr = String.format("%d:%02d", sec / 60, sec % 60);
         String scoreStr = currentMode.teamBased
-                ? ("RED " + redScore + " - " + blueScore + " BLUE")
+                ? ("GOLD " + redScore + " - " + blueScore + " RED")
                 : ("Limit: " + currentMode.scoreLimit + " kills");
         updateBossBar(currentMode.shortName + " | " + currentMap.displayName + " | " + scoreStr + " | " + timeStr,
                 BossEvent.BossBarColor.BLUE, Math.max(0f, Math.min(1f, phaseTicks / (float) (currentMode.durationSeconds * 20))));
@@ -521,7 +521,7 @@ public final class MatchManager {
         lines.add("§7Time: §f" + timeStr);
         lines.add("§1 ");
         if (currentMode.teamBased) {
-            lines.add("§cRed: §f" + redScore + "  §9Blue: §f" + blueScore);
+            lines.add("§6Gold: §f" + redScore + "  §cRed: §f" + blueScore);
         } else {
             lines.add("§eTarget: §f" + currentMode.scoreLimit + " kills");
         }
