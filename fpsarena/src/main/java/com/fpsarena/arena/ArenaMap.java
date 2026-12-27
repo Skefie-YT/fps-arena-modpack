@@ -56,21 +56,21 @@ public final class ArenaMap {
 
     static {
         register(new ArenaMap(
-                "pool_day", "Pool Day",
-                new SpawnPoint(-3.5, -59.0, -17.5, 0f),
-                new SpawnPoint(-3.5, -59.0, 18.5, 180f),
+                "cirrus_park", "Cirrus Park",
+                new SpawnPoint(0.5, 6.0, 61.5, 180f),
+                new SpawnPoint(0.5, 6.0, -60.5, 0f),
                 List.of(
-                        new SpawnPoint(-3.5, -59.0, -17.5, 0f),
-                        new SpawnPoint(-3.5, -59.0, 18.5, 180f),
-                        new SpawnPoint(12.5, -59.0, 0.5, 90f),
-                        new SpawnPoint(-16.5, -59.0, 0.5, -90f)
+                        new SpawnPoint(0.5, 6.0, 61.5, 180f),
+                        new SpawnPoint(0.5, 6.0, -60.5, 0f),
+                        new SpawnPoint(25.5, 6.0, 0.5, 90f),
+                        new SpawnPoint(-24.5, 6.0, 0.5, -90f)
                 ),
                 List.of(
-                        new DomZone("A", -3.5, -59.0, -12.0, 3.5),
-                        new DomZone("B", 0.5, -59.0, 0.5, 4.0),
-                        new DomZone("C", -3.5, -59.0, 13.0, 3.5)
+                        new DomZone("A", 0.5, 6.0, 35.0, 4.5),
+                        new DomZone("B", 0.5, 6.0, 0.5, 5.0),
+                        new DomZone("C", 0.5, 6.0, -35.0, 4.5)
                 ),
-                -69.0
+                -10.0
         ));
 
         register(new ArenaMap(
@@ -92,21 +92,21 @@ public final class ArenaMap {
         ));
 
         register(new ArenaMap(
-                "st_marc", "St. Marc",
-                new SpawnPoint(-0.5, -60.0, 50.5, 90f),
-                new SpawnPoint(-37.5, -60.0, 135.5, 180f),
+                "iguazu", "Iguazu",
+                new SpawnPoint(-20.5, 9.0, -68.5, 0f),
+                new SpawnPoint(20.5, 9.0, 68.5, 180f),
                 List.of(
-                        new SpawnPoint(-0.5, -60.0, 50.5, 90f),
-                        new SpawnPoint(-37.5, -60.0, 135.5, 180f),
-                        new SpawnPoint(-18.5, -60.0, 92.5, 0f),
-                        new SpawnPoint(-28.5, -60.0, 70.5, -90f)
+                        new SpawnPoint(-20.5, 9.0, -68.5, 0f),
+                        new SpawnPoint(20.5, 9.0, 68.5, 180f),
+                        new SpawnPoint(25.0, 12.0, -15.0, 90f),
+                        new SpawnPoint(-25.0, 12.0, 15.0, -90f)
                 ),
                 List.of(
-                        new DomZone("A", -7.5, -60.0, 55.0, 4.0),
-                        new DomZone("B", -19.0, -60.0, 93.0, 4.5),
-                        new DomZone("C", -35.0, -60.0, 128.0, 4.0)
+                        new DomZone("A", -15.0, 14.0, -35.0, 4.5),
+                        new DomZone("B", 0.0, 20.0, 0.0, 5.0),
+                        new DomZone("C", 15.0, 14.0, 35.0, 4.5)
                 ),
-                -62.0
+                -10.0
         ));
 
         register(new ArenaMap(
@@ -137,6 +137,6 @@ public final class ArenaMap {
     }
 
     public static ArenaMap get(String id) {
-        return MAPS.getOrDefault(id.toLowerCase(), MAPS.get("pool_day"));
+        return MAPS.getOrDefault(id.toLowerCase(), MAPS.get("cirrus_park"));
     }
 }

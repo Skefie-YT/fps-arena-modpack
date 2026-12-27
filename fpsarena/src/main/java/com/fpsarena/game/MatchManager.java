@@ -39,7 +39,7 @@ public final class MatchManager {
 
     private Phase phase = Phase.WAITING;
     private int phaseTicks = 0;
-    private ArenaMap currentMap = ArenaMap.get("pool_day");
+    private ArenaMap currentMap = ArenaMap.get("cirrus_park");
     private GameMode currentMode = GameMode.TDM;
 
     private int redScore = 0;

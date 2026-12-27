@@ -73,7 +73,7 @@ public final class VoteManager {
 
     public static VoteOption pickWinner() {
         if (OPTIONS.isEmpty()) {
-            return new VoteOption(ArenaMap.get("pool_day"), GameMode.TDM);
+            return new VoteOption(ArenaMap.get("cirrus_park"), GameMode.TDM);
         }
         int bestIdx = 0;
         int bestVotes = -1;
