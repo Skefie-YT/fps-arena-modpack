@@ -69,6 +69,7 @@ public final class ShopCatalog {
         p.getInventory().setItem(0, primary);
         p.getInventory().setItem(1, secondary);
         p.getInventory().setItem(2, new ItemStack(Items.IRON_SWORD));
+        p.getInventory().setItem(7, TaczHelper.createAllTypeCreativeAmmoBox());
         p.getInventory().setItem(8, new ItemStack(Items.GOLDEN_APPLE, 2));
 
         // Team / tactical armor

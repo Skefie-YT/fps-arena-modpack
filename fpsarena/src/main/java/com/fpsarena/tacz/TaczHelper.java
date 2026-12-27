@@ -30,6 +30,7 @@ public final class TaczHelper {
     private static Method attachBuilderCreate;
     private static Method attachBuilderSetId;
     private static Method attachBuilderBuild;
+    private static Method ammoBoxSetCreative;
 
     private TaczHelper() {}
 
@@ -57,6 +58,9 @@ public final class TaczHelper {
             attachBuilderCreate = attB.getMethod("create");
             attachBuilderSetId = attB.getMethod("setId", ResourceLocation.class);
             attachBuilderBuild = attB.getMethod("build");
+
+            Class<?> ammoBox = Class.forName("com.tacz.guns.api.item.IAmmoBox");
+            ammoBoxSetCreative = ammoBox.getMethod("setCreative", ItemStack.class, boolean.class);
         } catch (Throwable t) {
             FpsArena.LOGGER.warn("[FPS Arena] TaCZ API not found on classpath; using CustomData fallback.");
         }
@@ -112,6 +116,24 @@ public final class TaczHelper {
             } catch (Throwable ignored) {}
         }
         return ItemStack.EMPTY;
+    }
+
+    public static ItemStack createAllTypeCreativeAmmoBox() {
+        init();
+        Item item = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("tacz", "ammo_box"));
+        ItemStack stack = new ItemStack(item);
+        if (ammoBoxSetCreative != null && item != null) {
+            try {
+                return (ItemStack) ammoBoxSetCreative.invoke(item, stack, true);
+            } catch (Throwable t) {
+                FpsArena.LOGGER.debug("IAmmoBox.setCreative failed: {}", t.toString());
+            }
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("AllTypeCreative", true);
+        tag.putBoolean("Creative", true);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return stack;
     }
 
     public static final List<String> GUN_GAME_LADDER = List.of(
