@@ -71,7 +71,13 @@ public final class MatchManager {
 
     public boolean isTeammate(UUID a, UUID b) {
         if (!currentMode.teamBased) return false;
-        return isRed(a) == isRed(b);
+        return teamRed(a) == teamRed(b);
+    }
+
+    private boolean teamRed(UUID id) {
+        BotManager.BotData bot = BotManager.get(id);
+        if (bot != null) return bot.redTeam;
+        return isRed(id);
     }
 
     @SubscribeEvent
@@ -135,9 +141,14 @@ public final class MatchManager {
             }
             return;
         }
-        if (e.getSource().getEntity() instanceof ServerPlayer attacker && e.getEntity() instanceof ServerPlayer victim) {
-            if (!attacker.getUUID().equals(victim.getUUID()) && INSTANCE.isTeammate(attacker.getUUID(), victim.getUUID())) {
+        net.minecraft.world.entity.Entity rawAttacker = e.getSource().getEntity();
+        if (rawAttacker == null && e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile proj) {
+            rawAttacker = proj.getOwner();
+        }
+        if (rawAttacker instanceof LivingEntity attacker && !attacker.getUUID().equals(e.getEntity().getUUID())) {
+            if (INSTANCE.isTeammate(attacker.getUUID(), e.getEntity().getUUID())) {
                 e.setNewDamage(0f);
+                e.getEntity().invulnerableTime = 0;
             }
         }
     }
