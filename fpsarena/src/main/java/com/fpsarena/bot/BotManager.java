@@ -78,6 +78,10 @@ public final class BotManager {
         return BOTS.get(id);
     }
 
+    public static BotData remove(UUID id) {
+        return BOTS.remove(id);
+    }
+
     public static void clear(MinecraftServer server) {
         for (ServerLevel lvl : server.getAllLevels()) {
             for (UUID id : List.copyOf(BOTS.keySet())) {
@@ -233,6 +237,7 @@ public final class BotManager {
     }
 
     private static void fireAt(ServerLevel lvl, Mob bot, LivingEntity target, BotData data, MatchManager mm) {
+        if (!target.isAlive() || target.isDeadOrDying()) return;
         if (mm.isTeammate(bot.getUUID(), target.getUUID())) return;
         lvl.playSound(null, bot.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.HOSTILE, 0.7f, 1.8f);
         Vec3 from = bot.getEyePosition();

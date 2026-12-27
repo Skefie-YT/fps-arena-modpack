@@ -169,15 +169,18 @@ public final class MatchManager {
         }
         INSTANCE.matchDeaths.merge(victim.getUUID(), 1, Integer::sum);
 
-        if (INSTANCE.phase == Phase.PLAYING && killer != null && !killer.getUUID().equals(victim.getUUID())) {
-            INSTANCE.handleKill(server, killer, victim);
+        if (BotManager.isBot(victim)) {
+            BotManager.BotData b = BotManager.remove(victim.getUUID());
+            if (b == null) return; // Already processed this bot's death
+            if (INSTANCE.phase == Phase.PLAYING && killer != null && !killer.getUUID().equals(victim.getUUID())) {
+                INSTANCE.handleKill(server, killer, victim);
+            }
+            BotManager.spawnSingleBot(server, INSTANCE.currentMap, INSTANCE.currentMode, b.redTeam, b.difficulty);
+            return;
         }
 
-        if (BotManager.isBot(victim)) {
-            BotManager.BotData b = BotManager.get(victim.getUUID());
-            if (b != null) {
-                BotManager.spawnSingleBot(server, INSTANCE.currentMap, INSTANCE.currentMode, b.redTeam, b.difficulty);
-            }
+        if (INSTANCE.phase == Phase.PLAYING && killer != null && !killer.getUUID().equals(victim.getUUID())) {
+            INSTANCE.handleKill(server, killer, victim);
         }
     }
 
@@ -366,10 +369,13 @@ public final class MatchManager {
             }
         }
 
-        server.getPlayerList().broadcastSystemMessage(
-                Component.literal("☠ " + displayName(killer)).withStyle(ChatFormatting.YELLOW)
-                        .append(Component.literal(" eliminated ").withStyle(ChatFormatting.GRAY))
-                        .append(Component.literal(displayName(victim)).withStyle(ChatFormatting.RED)), false);
+        // Only show killfeed in chat when a real player is involved (avoid bot-vs-bot chat spam)
+        if (killer instanceof ServerPlayer || victim instanceof ServerPlayer) {
+            server.getPlayerList().broadcastSystemMessage(
+                    Component.literal("☠ " + displayName(killer)).withStyle(ChatFormatting.YELLOW)
+                            .append(Component.literal(" eliminated ").withStyle(ChatFormatting.GRAY))
+                            .append(Component.literal(displayName(victim)).withStyle(ChatFormatting.RED)), false);
+        }
     }
 
     private static String displayName(LivingEntity e) {
