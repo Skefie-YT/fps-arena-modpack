@@ -248,6 +248,17 @@ public final class MatchManager {
                 updatePlayingHud(server);
             }
             if (phaseTicks % 20 == 0) {
+                int targetBots = Math.max(0, 10 - queue.size());
+                if (BotManager.all().size() < targetBots) {
+                    int missing = targetBots - BotManager.all().size();
+                    long goldBots = BotManager.all().stream().filter(b -> b.redTeam).count();
+                    long redBots = BotManager.all().size() - goldBots;
+                    for (int i = 0; i < missing; i++) {
+                        boolean spawnGold = goldBots <= redBots;
+                        if (spawnGold) goldBots++; else redBots++;
+                        BotManager.spawnSingleBot(server, currentMap, currentMode, spawnGold, BotManager.Difficulty.NORMAL);
+                    }
+                }
                 for (ServerPlayer p : players) {
                     updateSidebarScoreboard(p);
                 }
