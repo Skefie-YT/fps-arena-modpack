@@ -92,39 +92,39 @@ public final class ArenaMap {
         ));
 
         register(new ArenaMap(
-                "iguazu", "Iguazu",
-                new SpawnPoint(-20.5, 9.0, -68.5, 0f),
-                new SpawnPoint(20.5, 9.0, 68.5, 180f),
+                "data_rush", "Data Rush",
+                new SpawnPoint(-53.5, 8.0, -53.5, -45f),
+                new SpawnPoint(54.5, 8.0, 54.5, 135f),
                 List.of(
-                        new SpawnPoint(-20.5, 9.0, -68.5, 0f),
-                        new SpawnPoint(20.5, 9.0, 68.5, 180f),
-                        new SpawnPoint(25.0, 12.0, -15.0, 90f),
-                        new SpawnPoint(-25.0, 12.0, 15.0, -90f)
+                        new SpawnPoint(-53.5, 8.0, -53.5, -45f),
+                        new SpawnPoint(54.5, 8.0, -53.5, 45f),
+                        new SpawnPoint(54.5, 8.0, 54.5, 135f),
+                        new SpawnPoint(-53.5, 8.0, 54.5, -135f)
                 ),
                 List.of(
-                        new DomZone("A", -15.0, 14.0, -35.0, 4.5),
-                        new DomZone("B", 0.0, 20.0, 0.0, 5.0),
-                        new DomZone("C", 15.0, 14.0, 35.0, 4.5)
+                        new DomZone("A", -25.0, 8.0, -25.0, 4.5),
+                        new DomZone("B", 0.5, 9.0, 0.5, 5.0),
+                        new DomZone("C", 25.0, 8.0, 25.0, 4.5)
                 ),
                 -10.0
         ));
 
         register(new ArenaMap(
-                "erratic", "Erratic",
-                new SpawnPoint(0.5, 66.0, -53.5, 0f),
-                new SpawnPoint(0.5, 66.0, 54.5, 180f),
+                "trial_chambers", "Trial Chambers",
+                new SpawnPoint(-30.5, -16.0, -161.5, 0f),
+                new SpawnPoint(-30.5, -16.0, -101.5, 180f),
                 List.of(
-                        new SpawnPoint(0.5, 66.0, -53.5, 0f),
-                        new SpawnPoint(0.5, 66.0, 54.5, 180f),
-                        new SpawnPoint(-22.5, 61.0, 0.5, -90f),
-                        new SpawnPoint(23.5, 61.0, 0.5, 90f)
+                        new SpawnPoint(-30.5, -16.0, -161.5, 0f),
+                        new SpawnPoint(-30.5, -16.0, -101.5, 180f),
+                        new SpawnPoint(-12.5, -16.0, -131.5, 90f),
+                        new SpawnPoint(-48.5, -16.0, -131.5, -90f)
                 ),
                 List.of(
-                        new DomZone("A", 0.5, 60.0, -35.5, 4.0),
-                        new DomZone("B", 0.5, 60.0, 0.5, 4.5),
-                        new DomZone("C", 0.5, 60.0, 36.5, 4.0)
+                        new DomZone("A", -30.5, -16.0, -148.0, 4.0),
+                        new DomZone("B", -30.5, -16.0, -131.5, 4.5),
+                        new DomZone("C", -30.5, -16.0, -115.0, 4.0)
                 ),
-                50.0
+                -40.0
         ));
     }
 
