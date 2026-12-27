@@ -28,6 +28,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -163,8 +164,15 @@ public final class MatchManager {
         if (BotManager.isBot(victim)) {
             BotManager.BotData b = BotManager.get(victim.getUUID());
             if (b != null) {
-                BotManager.spawnBots(server, INSTANCE.currentMap, INSTANCE.currentMode, 1, b.difficulty);
+                BotManager.spawnSingleBot(server, INSTANCE.currentMap, INSTANCE.currentMode, b.redTeam, b.difficulty);
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDrops(LivingDropsEvent e) {
+        if (BotManager.isBot(e.getEntity()) || e.getEntity() instanceof ServerPlayer) {
+            e.getDrops().clear();
         }
     }
 
@@ -336,9 +344,15 @@ public final class MatchManager {
         }
 
         server.getPlayerList().broadcastSystemMessage(
-                Component.literal("☠ " + killer.getScoreboardName()).withStyle(ChatFormatting.YELLOW)
+                Component.literal("☠ " + displayName(killer)).withStyle(ChatFormatting.YELLOW)
                         .append(Component.literal(" eliminated ").withStyle(ChatFormatting.GRAY))
-                        .append(Component.literal(victim.getScoreboardName()).withStyle(ChatFormatting.RED)), false);
+                        .append(Component.literal(displayName(victim)).withStyle(ChatFormatting.RED)), false);
+    }
+
+    private static String displayName(LivingEntity e) {
+        if (e instanceof ServerPlayer sp) return sp.getScoreboardName();
+        BotManager.BotData b = BotManager.get(e.getUUID());
+        return b != null ? b.name : e.getDisplayName().getString();
     }
 
     private void tickDomination(MinecraftServer server) {

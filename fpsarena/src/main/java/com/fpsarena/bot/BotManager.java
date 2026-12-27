@@ -89,17 +89,30 @@ public final class BotManager {
     }
 
     public static void spawnBots(MinecraftServer server, ArenaMap map, GameMode mode, int count, Difficulty diff) {
-        ServerLevel lvl = map.level(server);
         for (int i = 0; i < count; i++) {
-            boolean red = (i % 2 == 0);
-            ArenaMap.SpawnPoint sp = mode.teamBased
-                    ? (red ? map.redSpawn : map.blueSpawn)
-                    : map.ffaSpawns.get(i % map.ffaSpawns.size());
+            spawnSingleBot(server, map, mode, i % 2 == 0, diff);
+        }
+    }
+
+    public static void spawnSingleBot(MinecraftServer server, ArenaMap map, GameMode mode, boolean red, Difficulty diff) {
+        ServerLevel lvl = map.level(server);
+        ArenaMap.SpawnPoint sp = mode.teamBased
+                ? (red ? map.redSpawn : map.blueSpawn)
+                : map.ffaSpawns.get(RNG.nextInt(map.ffaSpawns.size()));
+
+            // Spread cleanly around spawn and find safe ground
+            double sx = sp.x() + (RNG.nextDouble() - 0.5) * 4.0;
+            double sz = sp.z() + (RNG.nextDouble() - 0.5) * 4.0;
+            double sy = findSafeY(lvl, sx, sp.y(), sz);
 
             Skeleton bot = new Skeleton(EntityType.SKELETON, lvl);
-            bot.setPos(sp.x() + (RNG.nextDouble() - 0.5) * 2.0, sp.y(), sp.z() + (RNG.nextDouble() - 0.5) * 2.0);
+            bot.setPos(sx, sy, sz);
+            bot.setYRot(sp.yaw());
             bot.setPersistenceRequired();
             bot.getTags().add("fpsarena_bot");
+            bot.setInvulnerable(false);
+            bot.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                    net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, 30, 4, false, false));
 
             String botName = "[BOT] " + NAMES.get(BOTS.size() % NAMES.size());
             ChatFormatting color = mode.teamBased ? (red ? ChatFormatting.RED : ChatFormatting.BLUE) : ChatFormatting.YELLOW;
@@ -129,7 +142,6 @@ public final class BotManager {
 
             lvl.addFreshEntity(bot);
             BOTS.put(bot.getUUID(), new BotData(bot.getUUID(), botName, red, diff));
-        }
     }
 
     public static void tick(MinecraftServer server, MatchManager mm) {
@@ -221,5 +233,20 @@ public final class BotManager {
         if (RNG.nextFloat() <= data.difficulty.accuracy) {
             target.hurt(lvl.damageSources().mobAttack(bot), data.difficulty.damage);
         }
+    }
+
+    private static double findSafeY(ServerLevel lvl, double x, double baseY, double z) {
+        int bx = (int) Math.floor(x);
+        int bz = (int) Math.floor(z);
+        int by = (int) Math.floor(baseY);
+        for (int dy = 2; dy >= -2; dy--) {
+            var pos = new net.minecraft.core.BlockPos(bx, by + dy, bz);
+            if (!lvl.getBlockState(pos.below()).isAir()
+                    && lvl.getBlockState(pos).isAir()
+                    && lvl.getBlockState(pos.above()).isAir()) {
+                return by + dy;
+            }
+        }
+        return baseY;
     }
 }
