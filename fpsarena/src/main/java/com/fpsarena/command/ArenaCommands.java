@@ -8,6 +8,7 @@ import com.fpsarena.game.MatchManager;
 import com.fpsarena.game.VoteManager;
 import com.fpsarena.loadout.ShopCatalog;
 import com.fpsarena.profile.ProfileManager;
+import com.fpsarena.range.ShootingRange;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.ChatFormatting;
@@ -143,6 +144,26 @@ public final class ArenaCommands {
         // /sb (match scoreboard)
         d.register(Commands.literal("sb").executes(ctx -> {
             MatchManager.INSTANCE.broadcastMatchStandings(ctx.getSource().getServer());
+            return 1;
+        }));
+
+        // /range & /spawn (teleport to shooting range)
+        d.register(Commands.literal("range").executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayerOrException();
+            ShootingRange.sendToRange(p);
+            p.sendSystemMessage(Component.literal("Teleported to Spawn & Shooting Range! Use /play to return to the match.").withStyle(ChatFormatting.GREEN));
+            return 1;
+        }));
+        d.register(Commands.literal("spawn").executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayerOrException();
+            ShootingRange.sendToRange(p);
+            p.sendSystemMessage(Component.literal("Teleported to Spawn & Shooting Range! Use /play to return to the match.").withStyle(ChatFormatting.GREEN));
+            return 1;
+        }));
+        d.register(Commands.literal("play").executes(ctx -> {
+            ServerPlayer p = ctx.getSource().getPlayerOrException();
+            MatchManager.INSTANCE.spawnPlayerInArena(p);
+            p.sendSystemMessage(Component.literal("Joined the active match!").withStyle(ChatFormatting.GREEN));
             return 1;
         }));
 

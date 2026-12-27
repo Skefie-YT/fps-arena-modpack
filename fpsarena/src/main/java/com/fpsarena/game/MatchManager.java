@@ -5,6 +5,7 @@ import com.fpsarena.arena.ArenaMap;
 import com.fpsarena.bot.BotManager;
 import com.fpsarena.loadout.ShopCatalog;
 import com.fpsarena.profile.ProfileManager;
+import com.fpsarena.range.ShootingRange;
 import com.fpsarena.tacz.TaczHelper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -74,6 +75,7 @@ public final class MatchManager {
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent e) {
         ProfileManager.load(e.getServer());
+        ShootingRange.ensureBuilt(e.getServer());
     }
 
     @SubscribeEvent
@@ -88,9 +90,13 @@ public final class MatchManager {
         INSTANCE.bossBar.addPlayer(p);
         p.sendSystemMessage(Component.literal("Welcome to FPS Arena! Level " + prof.level + " (" + prof.rankTitle() + ") | $" + prof.coins + " Coins")
                 .withStyle(ChatFormatting.GOLD));
-        p.sendSystemMessage(Component.literal("Commands: /vote, /loadout, /shop, /stats, /top, /bot add <n>")
+        p.sendSystemMessage(Component.literal("Commands: /vote, /loadout, /shop, /range, /play, /sb, /stats, /top")
                 .withStyle(ChatFormatting.GRAY));
-        INSTANCE.assignPlayerToMatch(p);
+        if (INSTANCE.phase == Phase.PLAYING || INSTANCE.phase == Phase.COUNTDOWN) {
+            INSTANCE.assignPlayerToMatch(p);
+        } else {
+            ShootingRange.sendToRange(p);
+        }
     }
 
     @SubscribeEvent
@@ -103,6 +109,10 @@ public final class MatchManager {
 
     @SubscribeEvent
     public static void onDamage(LivingDamageEvent.Pre e) {
+        if (e.getEntity() instanceof ServerPlayer sp && ShootingRange.isInRange(sp)) {
+            e.setNewDamage(0f);
+            return;
+        }
         if (INSTANCE.phase != Phase.PLAYING) {
             if (e.getEntity() instanceof ServerPlayer) {
                 e.setNewDamage(0f);
@@ -226,6 +236,9 @@ public final class MatchManager {
         BotManager.clear(server);
         phase = Phase.VOTING;
         phaseTicks = 15 * 20;
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            ShootingRange.sendToRange(p);
+        }
         VoteManager.startVote(server);
     }
 
