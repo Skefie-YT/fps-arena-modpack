@@ -13,7 +13,7 @@ import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = FpsArena.MODID, value = Dist.CLIENT)
 public final class FpsArenaClient {
-    public static final KeyMapping KEY_LOADOUT = new KeyMapping("key.fpsarena.loadout", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_L, "key.categories.fpsarena");
+    public static final KeyMapping KEY_LOADOUT = new KeyMapping("key.fpsarena.loadout", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_SEMICOLON, "key.categories.fpsarena");
     public static final KeyMapping KEY_VOTE = new KeyMapping("key.fpsarena.vote", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, "key.categories.fpsarena");
     public static final KeyMapping KEY_SHOP = new KeyMapping("key.fpsarena.shop", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.fpsarena");
 
