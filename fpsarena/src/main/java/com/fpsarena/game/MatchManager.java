@@ -19,6 +19,10 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -46,6 +50,7 @@ public final class MatchManager {
     private int blueScore = 0;
     private final Map<UUID, Boolean> teams = new HashMap<>(); // true = red
     private final Map<UUID, Integer> matchKills = new HashMap<>();
+    private final Map<UUID, Integer> matchDeaths = new HashMap<>();
     private final Map<UUID, Integer> gunGameTier = new HashMap<>();
     private final Map<String, Integer> domOwners = new HashMap<>(); // 0=neutral, 1=red, -1=blue
 
@@ -124,6 +129,7 @@ public final class MatchManager {
             ProfileManager.PlayerProfile vProf = ProfileManager.get(vp.getUUID(), vp.getScoreboardName());
             vProf.deaths++;
         }
+        INSTANCE.matchDeaths.merge(victim.getUUID(), 1, Integer::sum);
 
         if (INSTANCE.phase == Phase.PLAYING && killer != null && !killer.getUUID().equals(victim.getUUID())) {
             INSTANCE.handleKill(server, killer, victim);
@@ -195,6 +201,11 @@ public final class MatchManager {
             if (phaseTicks % 10 == 0) {
                 updatePlayingHud(server);
             }
+            if (phaseTicks % 20 == 0) {
+                for (ServerPlayer p : players) {
+                    updateSidebarScoreboard(p);
+                }
+            }
             for (ServerPlayer p : players) {
                 if (p.getY() < currentMap.voidY) {
                     spawnPlayerInArena(p);
@@ -224,6 +235,7 @@ public final class MatchManager {
         redScore = 0;
         blueScore = 0;
         matchKills.clear();
+        matchDeaths.clear();
         gunGameTier.clear();
         domOwners.clear();
         teams.clear();
@@ -241,8 +253,8 @@ public final class MatchManager {
     private void startPlaying(MinecraftServer server) {
         phase = Phase.PLAYING;
         phaseTicks = currentMode.durationSeconds * 20;
-        // Auto-fill with bots if fewer than 4 players
-        int neededBots = Math.max(0, 4 - server.getPlayerList().getPlayerCount());
+        // Auto-fill with bots up to 10 total combatants (5v5)
+        int neededBots = Math.max(0, 10 - server.getPlayerList().getPlayerCount());
         if (neededBots > 0) {
             BotManager.spawnBots(server, currentMap, currentMode, neededBots, BotManager.Difficulty.NORMAL);
         }
@@ -345,6 +357,7 @@ public final class MatchManager {
         BotManager.clear(server);
         server.getPlayerList().broadcastSystemMessage(
                 Component.literal("══════ " + reason + " ══════").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
+        broadcastMatchStandings(server);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             boolean won = !currentMode.teamBased ? matchKills.getOrDefault(p.getUUID(), 0) > 0
                     : (isRed(p.getUUID()) ? redScore >= blueScore : blueScore >= redScore);
@@ -410,5 +423,61 @@ public final class MatchManager {
         bossBar.setName(Component.literal(title));
         bossBar.setColor(color);
         bossBar.setProgress(Math.max(0f, Math.min(1f, progress)));
+    }
+
+    public void broadcastMatchStandings(MinecraftServer server) {
+        server.getPlayerList().broadcastSystemMessage(
+                Component.literal("  Player / Bot  |  Kills / Deaths (K/D)").withStyle(ChatFormatting.AQUA), false);
+        List<ServerPlayer> players = new ArrayList<>(server.getPlayerList().getPlayers());
+        players.sort(Comparator.comparingInt((ServerPlayer p) -> matchKills.getOrDefault(p.getUUID(), 0)).reversed());
+        for (ServerPlayer p : players) {
+            int k = matchKills.getOrDefault(p.getUUID(), 0);
+            int d = matchDeaths.getOrDefault(p.getUUID(), 0);
+            double kd = d == 0 ? k : Math.round((k * 100.0) / d) / 100.0;
+            ChatFormatting c = !currentMode.teamBased ? ChatFormatting.YELLOW : (isRed(p.getUUID()) ? ChatFormatting.RED : ChatFormatting.BLUE);
+            server.getPlayerList().broadcastSystemMessage(
+                    Component.literal("  " + p.getScoreboardName()).withStyle(c)
+                            .append(Component.literal("  -  " + k + " / " + d + " (" + kd + " K/D)").withStyle(ChatFormatting.WHITE)), false);
+        }
+    }
+
+    private void updateSidebarScoreboard(ServerPlayer p) {
+        Scoreboard sb = p.getScoreboard();
+        Objective obj = sb.getObjective("fpsarena_hud");
+        if (obj != null) {
+            sb.removeObjective(obj);
+        }
+        obj = sb.addObjective("fpsarena_hud", ObjectiveCriteria.DUMMY,
+                Component.literal("FPS ARENA").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+                ObjectiveCriteria.RenderType.INTEGER, true, null);
+        sb.setDisplayObjective(DisplaySlot.SIDEBAR, obj);
+
+        int sec = Math.max(0, phaseTicks / 20);
+        String timeStr = String.format("%d:%02d", sec / 60, sec % 60);
+        int k = matchKills.getOrDefault(p.getUUID(), 0);
+        int d = matchDeaths.getOrDefault(p.getUUID(), 0);
+        double kd = d == 0 ? k : Math.round((k * 100.0) / d) / 100.0;
+        int streak = KillstreakManager.get(p.getUUID());
+        ProfileManager.PlayerProfile prof = ProfileManager.get(p.getUUID(), p.getScoreboardName());
+
+        List<String> lines = new ArrayList<>();
+        lines.add("§7Mode: §e" + currentMode.shortName + " §7| §b" + currentMap.displayName);
+        lines.add("§7Time: §f" + timeStr);
+        lines.add("§1 ");
+        if (currentMode.teamBased) {
+            lines.add("§cRed: §f" + redScore + "  §9Blue: §f" + blueScore);
+        } else {
+            lines.add("§eTarget: §f" + currentMode.scoreLimit + " kills");
+        }
+        lines.add("§2 ");
+        lines.add("§aKills: §f" + k + "  §cDeaths: §f" + d);
+        lines.add("§eK/D: §f" + kd + "  §6Streak: §f" + streak);
+        lines.add("§3 ");
+        lines.add("§7Lvl §b" + prof.level + " §7| §a$" + prof.coins);
+
+        int score = lines.size();
+        for (String line : lines) {
+            sb.getOrCreatePlayerScore(net.minecraft.world.scores.ScoreHolder.forNameOnly(line), obj).set(score--);
+        }
     }
 }

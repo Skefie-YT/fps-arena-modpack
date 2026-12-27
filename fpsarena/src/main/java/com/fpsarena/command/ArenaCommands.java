@@ -140,6 +140,12 @@ public final class ArenaCommands {
             return 1;
         }));
 
+        // /sb (match scoreboard)
+        d.register(Commands.literal("sb").executes(ctx -> {
+            MatchManager.INSTANCE.broadcastMatchStandings(ctx.getSource().getServer());
+            return 1;
+        }));
+
         // /bot add <n> [diff] | clear
         d.register(Commands.literal("bot")
                 .requires(s -> s.hasPermission(2))
