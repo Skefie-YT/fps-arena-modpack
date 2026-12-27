@@ -92,21 +92,21 @@ public final class ArenaMap {
         ));
 
         register(new ArenaMap(
-                "data_rush", "Data Rush",
-                new SpawnPoint(-53.5, 8.0, -53.5, -45f),
-                new SpawnPoint(54.5, 8.0, 54.5, 135f),
+                "st_marc", "St. Marc",
+                new SpawnPoint(-0.5, -60.0, 50.5, 90f),
+                new SpawnPoint(-37.5, -60.0, 135.5, 180f),
                 List.of(
-                        new SpawnPoint(-53.5, 8.0, -53.5, -45f),
-                        new SpawnPoint(54.5, 8.0, -53.5, 45f),
-                        new SpawnPoint(54.5, 8.0, 54.5, 135f),
-                        new SpawnPoint(-53.5, 8.0, 54.5, -135f)
+                        new SpawnPoint(-0.5, -60.0, 50.5, 90f),
+                        new SpawnPoint(-37.5, -60.0, 135.5, 180f),
+                        new SpawnPoint(-18.5, -60.0, 92.5, 0f),
+                        new SpawnPoint(-28.5, -60.0, 70.5, -90f)
                 ),
                 List.of(
-                        new DomZone("A", -25.0, 8.0, -25.0, 4.5),
-                        new DomZone("B", 0.5, 9.0, 0.5, 5.0),
-                        new DomZone("C", 25.0, 8.0, 25.0, 4.5)
+                        new DomZone("A", -7.5, -60.0, 55.0, 4.0),
+                        new DomZone("B", -19.0, -60.0, 93.0, 4.5),
+                        new DomZone("C", -35.0, -60.0, 128.0, 4.0)
                 ),
-                -10.0
+                -62.0
         ));
 
         register(new ArenaMap(
