@@ -29,9 +29,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class BotManager {
     public enum Difficulty {
-        EASY(0.45f, 3.0f, 18),
-        NORMAL(0.70f, 4.5f, 12),
-        HARD(0.90f, 6.0f, 8);
+        EASY(0.55f, 4.0f, 12),
+        NORMAL(0.78f, 5.5f, 6),
+        HARD(0.92f, 7.0f, 4);
 
         public final float accuracy;
         public final float damage;
@@ -114,23 +114,26 @@ public final class BotManager {
             bot.setPersistenceRequired();
             bot.getTags().add("fpsarena_bot");
 
-            String botName = "[BOT] " + NAMES.get(BOTS.size() % NAMES.size());
+            String botName = (mode.teamBased ? (red ? "[GOLD] " : "[RED] ") : "[BOT] ") + NAMES.get(BOTS.size() % NAMES.size());
             ChatFormatting color = mode.teamBased ? (red ? ChatFormatting.GOLD : ChatFormatting.RED) : ChatFormatting.YELLOW;
             bot.setCustomName(Component.literal(botName).withStyle(color));
             bot.setCustomNameVisible(true);
 
-            // Equip team helmet + TaCZ gun (no heavy armor so TTK feels like a real FPS)
+            // Clear visual team identity (Gold vs Red) without heavy armor tankiness
             bot.setItemSlot(EquipmentSlot.HEAD, new ItemStack(mode.teamBased ? (red ? Items.GOLDEN_HELMET : Items.RED_WOOL) : Items.IRON_HELMET));
+            if (mode.teamBased && red) {
+                bot.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.GOLDEN_CHESTPLATE));
+            }
             bot.setItemSlot(EquipmentSlot.MAINHAND, TaczHelper.createGun(red ? "tacz:m4a1" : "tacz:ak47", 30));
             for (EquipmentSlot slot : EquipmentSlot.values()) {
                 bot.setDropChance(slot, 0.0f);
             }
 
             if (bot.getAttribute(Attributes.MOVEMENT_SPEED) != null) {
-                bot.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.28);
+                bot.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.34);
             }
             if (bot.getAttribute(Attributes.FOLLOW_RANGE) != null) {
-                bot.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(64.0);
+                bot.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(80.0);
             }
 
             // Clear default skeleton bow AI so we control movement & gunshots
@@ -163,30 +166,40 @@ public final class BotManager {
             bot.setTarget(null);
             LivingEntity target = findTarget(lvl, bot, data, mode, mm);
             if (target != null) {
-                bot.getLookControl().setLookAt(target, 30f, 30f);
+                bot.getLookControl().setLookAt(target, 45f, 45f);
                 double dist = bot.distanceTo(target);
-                if (dist > 14.0) {
-                    bot.getNavigation().moveTo(target, 1.15);
-                } else if (dist < 5.0) {
+                boolean los = hasLineOfSight(lvl, bot, target);
+                if (!los || dist > 16.0) {
+                    bot.getNavigation().moveTo(target, 1.25);
+                } else {
                     bot.getNavigation().stop();
+                    float strafeDir = ((bot.tickCount / 20 + bot.getId()) % 2 == 0) ? 0.6f : -0.6f;
+                    bot.getMoveControl().strafe(dist < 6.0 ? -0.4f : 0.2f, strafeDir);
                 }
 
                 if (data.cooldown > 0) {
                     data.cooldown--;
-                } else if (hasLineOfSight(lvl, bot, target)) {
+                } else if (los) {
                     fireAt(lvl, bot, target, data, mm);
                     data.cooldown = data.difficulty.fireIntervalTicks;
                 }
-            } else if (mode == GameMode.DOMINATION && !map.domZones.isEmpty()) {
-                ArenaMap.DomZone z = map.domZones.get(Math.abs(bot.getId()) % map.domZones.size());
-                bot.getNavigation().moveTo(z.x(), z.y(), z.z(), 1.1);
+            } else {
+                // Roam toward center or Domination zones so bots never stand idle
+                if (mode == GameMode.DOMINATION && !map.domZones.isEmpty()) {
+                    ArenaMap.DomZone z = map.domZones.get(Math.abs(bot.getId() + bot.tickCount / 100) % map.domZones.size());
+                    bot.getNavigation().moveTo(z.x(), z.y(), z.z(), 1.2);
+                } else {
+                    ArenaMap.SpawnPoint opp = mode.teamBased ? (data.redTeam ? map.blueSpawn : map.redSpawn)
+                            : map.ffaSpawns.get(Math.abs(bot.getId()) % map.ffaSpawns.size());
+                    bot.getNavigation().moveTo(opp.x(), opp.y(), opp.z(), 1.2);
+                }
             }
         }
     }
 
     private static LivingEntity findTarget(ServerLevel lvl, Mob bot, BotData data, GameMode mode, MatchManager mm) {
         LivingEntity best = null;
-        double bestDist = 48.0 * 48.0;
+        double bestDist = 72.0 * 72.0;
 
         for (ServerPlayer p : lvl.players()) {
             if (!p.isAlive() || p.isSpectator() || p.isCreative()) continue;
@@ -230,6 +243,7 @@ public final class BotManager {
             lvl.sendParticles(ParticleTypes.SMOKE, pt.x, pt.y, pt.z, 1, 0, 0, 0, 0);
         }
         if (RNG.nextFloat() <= data.difficulty.accuracy) {
+            target.invulnerableTime = 0;
             target.hurt(lvl.damageSources().mobAttack(bot), data.difficulty.damage);
         }
     }

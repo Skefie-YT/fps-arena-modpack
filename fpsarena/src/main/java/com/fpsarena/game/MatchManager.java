@@ -148,8 +148,9 @@ public final class MatchManager {
         if (rawAttacker instanceof LivingEntity attacker && !attacker.getUUID().equals(e.getEntity().getUUID())) {
             if (INSTANCE.isTeammate(attacker.getUUID(), e.getEntity().getUUID())) {
                 e.setNewDamage(0f);
-                e.getEntity().invulnerableTime = 0;
             }
+            // Clear vanilla i-frames so rapid-fire TaCZ guns & shotgun pellets always register
+            e.getEntity().invulnerableTime = 0;
         }
     }
 
