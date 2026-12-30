@@ -7,6 +7,7 @@ import com.fpsarena.game.GameMode;
 import com.fpsarena.game.MatchManager;
 import com.fpsarena.game.VoteManager;
 import com.fpsarena.loadout.ShopCatalog;
+import com.fpsarena.origins.OriginHelper;
 import com.fpsarena.profile.ProfileManager;
 import com.fpsarena.range.ShootingRange;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -158,6 +159,22 @@ public final class ArenaCommands {
             MatchManager.INSTANCE.broadcastMatchStandings(ctx.getSource().getServer());
             return 1;
         }));
+
+        // /roll & /reroll (roll a random Origin)
+        for (String alias : new String[]{"roll", "reroll"}) {
+            d.register(Commands.literal(alias).executes(ctx -> {
+                ServerPlayer p = ctx.getSource().getPlayerOrException();
+                boolean inActiveMatch = MatchManager.INSTANCE.phase() == MatchManager.Phase.PLAYING
+                        && !ShootingRange.isInRange(p);
+                if (inActiveMatch && MatchManager.INSTANCE.currentMode() == GameMode.GUN_GAME) {
+                    p.sendSystemMessage(Component.literal("In Gun Game, you automatically get a new Origin on every gun level-up!")
+                            .withStyle(ChatFormatting.YELLOW));
+                    return 0;
+                }
+                OriginHelper.tryManualRoll(p, inActiveMatch);
+                return 1;
+            }));
+        }
 
         // /range & /spawn (teleport to shooting range)
         d.register(Commands.literal("range").executes(ctx -> {

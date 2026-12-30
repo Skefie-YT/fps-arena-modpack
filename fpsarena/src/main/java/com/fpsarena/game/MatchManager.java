@@ -4,6 +4,7 @@ import com.fpsarena.FpsArena;
 import com.fpsarena.arena.ArenaMap;
 import com.fpsarena.bot.BotManager;
 import com.fpsarena.loadout.ShopCatalog;
+import com.fpsarena.origins.OriginHelper;
 import com.fpsarena.profile.ProfileManager;
 import com.fpsarena.range.ShootingRange;
 import com.fpsarena.tacz.TaczHelper;
@@ -135,9 +136,14 @@ public final class MatchManager {
         INSTANCE.bossBar.addPlayer(p);
         p.sendSystemMessage(Component.literal("Welcome to FPS Arena! Level " + prof.level + " (" + prof.rankTitle() + ") | $" + prof.coins + " Coins")
                 .withStyle(ChatFormatting.GOLD));
-        p.sendSystemMessage(Component.literal("Type /q to join the match queue! Commands: /q, /vote, /loadout, /shop, /range, /sb, /stats")
+        p.sendSystemMessage(Component.literal("Type /q to join the match queue! Commands: /q, /roll, /vote, /loadout, /shop, /range, /sb, /stats")
                 .withStyle(ChatFormatting.YELLOW));
         ShootingRange.sendToRange(p);
+        p.server.execute(() -> {
+            if (!p.hasDisconnected() && !OriginHelper.hasOrigin(p.getUUID())) {
+                OriginHelper.rollRandomOrigin(p, "Origin Rolled", false);
+            }
+        });
     }
 
     @SubscribeEvent
@@ -145,6 +151,7 @@ public final class MatchManager {
         if (e.getEntity() instanceof ServerPlayer p) {
             INSTANCE.queue.remove(p.getUUID());
             INSTANCE.bossBar.removePlayer(p);
+            OriginHelper.clearPlayer(p.getUUID());
             ProfileManager.save();
         }
     }
@@ -364,8 +371,10 @@ public final class MatchManager {
                 .filter(p -> queue.contains(p.getUUID())).toList());
         Collections.shuffle(players);
         for (int i = 0; i < players.size(); i++) {
-            teams.put(players.get(i).getUUID(), i % 2 == 0);
-            spawnPlayerInArena(players.get(i));
+            ServerPlayer sp = players.get(i);
+            teams.put(sp.getUUID(), i % 2 == 0);
+            OriginHelper.rollRandomOrigin(sp, "Match Origin", true);
+            spawnPlayerInArena(sp);
         }
         phase = Phase.COUNTDOWN;
         phaseTicks = 5 * 20;
@@ -410,6 +419,7 @@ public final class MatchManager {
                 String gunId = TaczHelper.GUN_GAME_LADDER.get(nextTier);
                 kp.getInventory().setItem(0, TaczHelper.createGun(gunId, 30));
                 kp.sendSystemMessage(Component.literal("Gun Game Tier " + (nextTier + 1) + "/20: " + gunId).withStyle(ChatFormatting.AQUA));
+                OriginHelper.rollRandomOrigin(kp, "Gun Game Origin", true);
             }
         }
 
@@ -509,6 +519,7 @@ public final class MatchManager {
             long golds = teams.values().stream().filter(b -> b).count();
             long reds = teams.size() - golds;
             teams.put(p.getUUID(), golds <= reds);
+            OriginHelper.rollRandomOrigin(p, "Match Origin", true);
         }
         spawnPlayerInArena(p);
     }
@@ -605,6 +616,9 @@ public final class MatchManager {
         lines.add("§2 ");
         lines.add("§aKills: §f" + k + "  §cDeaths: §f" + d);
         lines.add("§eK/D: §f" + kd + "  §6Streak: §f" + streak);
+        if (OriginHelper.isAvailable()) {
+            lines.add("§dOrigin: §f" + OriginHelper.getCurrentName(p.getUUID()));
+        }
         lines.add("§3 ");
         lines.add("§7Lvl §b" + prof.level + " §7| §a$" + prof.coins);
 
