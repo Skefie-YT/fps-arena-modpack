@@ -192,9 +192,13 @@ public final class MatchManager {
         if (rawAttacker instanceof LivingEntity attacker && !attacker.getUUID().equals(e.getEntity().getUUID())) {
             if (INSTANCE.isTeammate(attacker.getUUID(), e.getEntity().getUUID())) {
                 e.setNewDamage(0f);
+                return;
             }
             // Clear vanilla i-frames so rapid-fire TaCZ guns & shotgun pellets always register
             e.getEntity().invulnerableTime = 0;
+            if (BotManager.isBot(e.getEntity()) && e.getEntity().level() instanceof ServerLevel sl) {
+                BotManager.onBotDamaged(e.getEntity(), attacker, sl);
+            }
         }
     }
 
@@ -420,6 +424,11 @@ public final class MatchManager {
                 kp.getInventory().setItem(0, TaczHelper.createGun(gunId, 30));
                 kp.sendSystemMessage(Component.literal("Gun Game Tier " + (nextTier + 1) + "/20: " + gunId).withStyle(ChatFormatting.AQUA));
                 OriginHelper.rollRandomOrigin(kp, "Gun Game Origin", true);
+            }
+        } else if (currentMode == GameMode.GUN_GAME && killer instanceof Mob botKiller && BotManager.isBot(botKiller)) {
+            int nextTier = BotManager.advanceBotGunGame(botKiller, currentMode);
+            if (nextTier >= TaczHelper.GUN_GAME_LADDER.size()) {
+                endMatch(server, displayName(botKiller) + " WINS GUN GAME!");
             }
         }
 
